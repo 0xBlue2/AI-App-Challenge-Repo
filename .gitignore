@@ -1,6 +1,11 @@
 *.beam
 *.ez
 /build
+/backend/build
+/backend/erl_crash.dump
+/backend/.gleam
+/backend/.cache
+/backend/manifest.toml
 erl_crash.dump
 
 #Added automatically by Lustre Dev Tools

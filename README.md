@@ -1,0 +1,24 @@
+# ai_app_challenge
+
+[![Package Version](https://img.shields.io/hexpm/v/ai_app_challenge)](https://hex.pm/packages/ai_app_challenge)
+[![Hex Docs](https://img.shields.io/badge/hex-docs-ffaff3)](https://hexdocs.pm/ai_app_challenge/)
+
+```sh
+gleam add ai_app_challenge@1
+```
+```gleam
+import ai_app_challenge
+
+pub fn main() -> Nil {
+  // TODO: An example of the project in use
+}
+```
+
+Further documentation can be found at <https://hexdocs.pm/ai_app_challenge>.
+
+## Development
+
+```sh
+gleam run   # Run the project
+gleam test  # Run the tests
+```

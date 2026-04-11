@@ -72,7 +72,7 @@ fn do_fetch_questions(
   callback: fn(Result(List(Question), String)) -> Nil,
 ) -> Nil
 
-fn parse_questions(body: String) -> Result(List(Question), Nil) {
+pub fn parse_questions(body: String) -> Result(List(Question), Nil) {
   // Simple JSON array parser for [{id: string, prompt: string, help_text: string}, ...]
   case string.starts_with(string.trim(body), "[") {
     False -> Error(Nil)

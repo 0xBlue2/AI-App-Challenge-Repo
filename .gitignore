@@ -1,6 +1,7 @@
 *.beam
 *.ez
 /build
+frontend/.lustre
 /frontend/build
 /backend/build
 /backend/priv

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
+<html lang="en"><head>
+<meta http-equiv="content-type" content="text/html; charset=UTF-8">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Student Success Dashboard</title>
@@ -189,30 +189,26 @@
       color: #991b1b;
     }
   </style>
+  <script src="/app.js" type="module"></script>
 </head>
 <body>
   <header>
     <nav>
-      <a href="/" class="active">Home</a>
-      <a href="/survey">Survey</a>
-      <a href="/attendance">Attendance</a>
-      <a href="/grades">Grades</a>
-      <a href="/deadlines">Deadlines</a>
-      <a href="/mood">Mood Check</a>
-      <a href="/data-viz">Progress</a>
+      <a href="http://127.0.0.1:8000/" class="active">Home</a>
+      <a href="http://127.0.0.1:8000/survey">Survey</a>
+      <a href="http://127.0.0.1:8000/attendance">Attendance</a>
+      <a href="http://127.0.0.1:8000/grades">Grades</a>
+      <a href="http://127.0.0.1:8000/deadlines">Deadlines</a>
+      <a href="http://127.0.0.1:8000/mood">Mood Check</a>
+      <a href="http://127.0.0.1:8000/data-viz">Progress</a>
     </nav>
   </header>
 
-  <main>
-    <div id="app" class="container"></div>
-  </main>
+  <div class="container">
+    <div class="card">
+      <h1>Welcome to the Student Success Dashboard</h1>
+      <p>Your one-stop hub for all your academic needs. Track your attendance, monitor your grades, stay on top of deadlines, and check in on your mood—all in one place. Let's make this semester a success together!</p>
+    </div>
 
-  <!-- Load the Lustre app (built to JavaScript) -->
-  <script type="module">
-    // This will be updated by your build script to load the correct page
-    // For now, load the survey:
-    import { main } from "/pages/survey.js";
-    main();
-  </script>
-</body>
-</html>
+    <div id="app"></div>
+</body></html>

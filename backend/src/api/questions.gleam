@@ -6,7 +6,7 @@ import questions_parser
 
 pub fn get_questions(_req: wisp.Request) -> wisp.Response {
   // Read questions from file
-  case simplifile.read("questions.txt") {
+  case simplifile.read("./priv/questions.txt") {
     Ok(content) -> {
       case questions_parser.parse(content) {
         Ok(questions) -> {

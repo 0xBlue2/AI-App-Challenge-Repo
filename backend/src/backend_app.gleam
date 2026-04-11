@@ -4,7 +4,7 @@ import mist
 import wisp
 import wisp/wisp_mist
 
-import survey/router
+import router
 
 pub fn main() {
   // For dev only. In production, load this from an env var or secret store.

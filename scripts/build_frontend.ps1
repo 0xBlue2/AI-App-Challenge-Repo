@@ -1,11 +1,20 @@
+param(
+  [string]$Mode = "build"  # "build" or "dev"
+)
+
 $ErrorActionPreference = "Stop"
 
-Write-Host "Building frontend..." -ForegroundColor Cyan
+Write-Host "Building frontend with Lustre..." -ForegroundColor Cyan
 Push-Location "$PSScriptRoot\..\frontend"
-gleam build
+gleam run -m lustre/dev build app
 Pop-Location
 
-Write-Host "Copying frontend build to backend static directory..." -ForegroundColor Cyan
-Copy-Item -Path "$PSScriptRoot\..\frontend\build\*" -Destination "$PSScriptRoot\..\backend\priv\static\" -Recurse -Force
-
-Write-Host "Done. Run: cd backend && gleam run" -ForegroundColor Green
+if ($Mode -eq "dev") {
+  Write-Host "Starting backend server..." -ForegroundColor Cyan
+  Push-Location "$PSScriptRoot\..\backend"
+  gleam run
+  Pop-Location
+} else {
+  Write-Host "Frontend built successfully!" -ForegroundColor Green
+  Write-Host "To run the backend: cd backend && gleam run" -ForegroundColor Green
+}

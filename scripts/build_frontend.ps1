@@ -1,9 +1,11 @@
 $ErrorActionPreference = "Stop"
 
-Write-Host "Building static HTML from questions.txt..." -ForegroundColor Cyan
-Push-Location "$PSScriptRoot\..\backend"
-gleam deps download
-gleam run -m build
+Write-Host "Building frontend..." -ForegroundColor Cyan
+Push-Location "$PSScriptRoot\..\frontend"
+gleam build
 Pop-Location
 
-Write-Host "Done. Start backend and open http://localhost:8000/survey" -ForegroundColor Green
+Write-Host "Copying frontend build to backend static directory..." -ForegroundColor Cyan
+Copy-Item -Path "$PSScriptRoot\..\frontend\build\*" -Destination "$PSScriptRoot\..\backend\priv\static\" -Recurse -Force
+
+Write-Host "Done. Run: cd backend && gleam run" -ForegroundColor Green

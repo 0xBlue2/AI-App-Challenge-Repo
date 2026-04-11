@@ -4,8 +4,6 @@ import gleam/list
 import gleam/result
 import gleam/string
 
-import survey/questions
-
 pub type Submission {
   Submission(
     student_name: String,
@@ -18,7 +16,6 @@ pub type Submission {
 
 pub type DecodeError {
   MissingField(String)
-  InvalidInt(field: String, value: String)
 }
 
 pub fn decode(
@@ -34,17 +31,19 @@ pub fn decode(
       |> result.map(fn(student_grade) {
         let notes = dict.get(dict, "notes") |> result.unwrap("")
 
+        // Collect all answer values (any key starting with 'q' is an answer)
         let answers =
-          questions.all()
-          |> list.fold(dict.new(), fn(acc, q) {
-            case dict.get(dict, q.id) {
-              Ok(raw) ->
+          dict
+          |> dict.to_list
+          |> list.fold(dict.new(), fn(acc, pair) {
+            let #(key, raw) = pair
+            case string.starts_with(key, "q") {
+              True ->
                 case int.parse(raw) {
-                  Ok(n) -> dict.insert(acc, q.id, n)
+                  Ok(n) -> dict.insert(acc, key, n)
                   Error(_) -> acc
                 }
-
-              Error(_) -> acc
+              False -> acc
             }
           })
 

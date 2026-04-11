@@ -34,7 +34,9 @@ pub fn get_thanks(_req: wisp.Request) -> wisp.Response {
     Error(_) -> {
       response.new(500)
       |> response.set_header("content-type", "text/plain; charset=utf-8")
-      |> response.set_body(wisp.Text("Thanks page HTML not found. Run build script."))
+      |> response.set_body(wisp.Text(
+        "Thanks page HTML not found. Run build script.",
+      ))
     }
   }
 }

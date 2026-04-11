@@ -3,23 +3,40 @@ import gleam/http/response
 import gleam/io
 import gleam/list
 import gleam/string
+import simplifile
 import wisp
 
 import graceful_shutdown
-import survey/form_html
 import survey/schema
-import survey/shell_html
 
 pub fn get_survey(_req: wisp.Request) -> wisp.Response {
-  response.new(200)
-  |> response.set_header("content-type", "text/html; charset=utf-8")
-  |> response.set_body(wisp.Text(shell_html.survey_shell()))
+  case simplifile.read("./priv/static/survey.html") {
+    Ok(html) -> {
+      response.new(200)
+      |> response.set_header("content-type", "text/html; charset=utf-8")
+      |> response.set_body(wisp.Text(html))
+    }
+    Error(_) -> {
+      response.new(500)
+      |> response.set_header("content-type", "text/plain; charset=utf-8")
+      |> response.set_body(wisp.Text("Survey HTML not found. Run build script."))
+    }
+  }
 }
 
 pub fn get_thanks(_req: wisp.Request) -> wisp.Response {
-  response.new(200)
-  |> response.set_header("content-type", "text/html; charset=utf-8")
-  |> response.set_body(wisp.Text(form_html.thanks_page()))
+  case simplifile.read("./priv/static/thanks.html") {
+    Ok(html) -> {
+      response.new(200)
+      |> response.set_header("content-type", "text/html; charset=utf-8")
+      |> response.set_body(wisp.Text(html))
+    }
+    Error(_) -> {
+      response.new(500)
+      |> response.set_header("content-type", "text/plain; charset=utf-8")
+      |> response.set_body(wisp.Text("Thanks page HTML not found. Run build script."))
+    }
+  }
 }
 
 pub fn get_favicon(_req: wisp.Request) -> wisp.Response {

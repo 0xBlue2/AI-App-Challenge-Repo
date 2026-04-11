@@ -1,57 +1,61 @@
 # ai_app_challenge
 
-[![Package Version](https://img.shields.io/hexpm/v/ai_app_challenge)](https://hex.pm/packages/ai_app_challenge)
-[![Hex Docs](https://img.shields.io/badge/hex-docs-ffaff3)](https://hexdocs.pm/ai_app_challenge/)
+Student Readiness Inventory survey application built with Gleam.
 
-```sh
-gleam add ai_app_challenge@1
-```
-```gleam
-import ai_app_challenge
+## Quick Start
 
-pub fn main() -> Nil {
-  // TODO: An example of the project in use
-}
+### Build
+```powershell
+.\scripts\build_frontend.ps1
 ```
 
-Further documentation can be found at <https://hexdocs.pm/ai_app_challenge>.
+This generates static HTML from `questions.txt` and prepares the backend for running.
 
-## Development
-
-```sh
-gleam run   # Run the project
-gleam test  # Run the tests
-```
-
-## Survey website (backend)
-
-This repo now includes a small Gleam (BEAM) backend that serves a plain HTML form and receives submissions.
-
-- **Form page**: `GET /survey`
-- **API endpoint**: `POST /api/survey` (expects `application/x-www-form-urlencoded`, logs to terminal)
-
-Run it locally:
-
-```sh
+### Run
+```bash
 cd backend
-gleam deps download
 gleam run
 ```
 
 Then open `http://localhost:8000/survey`.
 
-## Survey UI in Lustre (A1)
+## Architecture
 
-The survey page is now rendered by a Lustre (JS) frontend, but it still submits using a **normal HTML form POST** to the backend.
+**Backend only** (no separate frontend build step needed):
 
-Build and copy the frontend assets into the backend:
+- **Backend** (`backend/`): Erlang/BEAM server with Wisp framework
+  - Reads `questions.txt` at build-time
+  - Generates survey HTML using Lustre elements
+  - Serves pre-generated HTML files
+  - Receives form submissions and logs them
+  
+- **Root project** (`src/`): Shared utilities (questions parser)
+  - Contains `questions_parser.gleam` for parsing question format
+  - Used by backend at build-time
 
-```powershell
-.\scripts\build_frontend.ps1
+- **Questions source** (`questions.txt`): Single source of truth
+  - Plain text format with question definitions
+  - Edit this to change survey questions
+
+## Development
+
+```sh
+# Root project tests
+gleam test
+
+# Backend build
+cd backend
+gleam build
+
+# Backend tests
+gleam test
+
+# Backend server
+gleam run
 ```
 
-Then start the backend (`cd backend; gleam run`) and open `http://localhost:8000/survey`.
-
-### Graceful shutdown (dev)
+## Graceful shutdown (dev)
 
 When the backend starts it prints a one-time **Quit URL**. Open it in a browser (or `Invoke-WebRequest` it) to stop the server gracefully.
+
+See [AGENTS.md](./AGENTS.md) for comprehensive development documentation.

@@ -1,7 +1,9 @@
 *.beam
 *.ez
 /build
+/frontend/build
 /backend/build
+/backend/priv
 /backend/erl_crash.dump
 /backend/.gleam
 /backend/.cache

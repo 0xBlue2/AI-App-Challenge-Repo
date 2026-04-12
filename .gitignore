@@ -1,7 +1,10 @@
 *.beam
 *.ez
 /build
-frontend/.lustre
+/shared/build
+/shared/.gitignore
+/shared/.github
+/frontend/.lustre
 /frontend/build
 /backend/build
 /backend/priv

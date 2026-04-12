@@ -1,4 +1,5 @@
 import gleam/dict
+import gleam/dynamic/decode.{type Decoder}
 import gleam/int
 import gleam/list
 import gleam/result
@@ -9,6 +10,7 @@ import lustre/effect
 import lustre/element
 import lustre/element/html
 import lustre/event
+import rsvp
 
 pub fn main() {
   let app = lustre.application(init, update, view)
@@ -30,19 +32,19 @@ pub type Model {
     answers: dict.Dict(String, Int),
     notes: String,
     submitted: Bool,
-    error: String,
+    error: Result(String, rsvp.Error),
   )
 }
 
 pub type Msg {
-  QuestionsLoaded(Result(List(Question), String))
+  QuestionsLoaded(Result(List(Question), rsvp.Error))
   SetName(String)
   SetEmail(String)
   SetGrade(String)
   SetAnswer(String, Int)
   SetNotes(String)
   Submit
-  SubmitResponse(Result(String, String))
+  SubmitResponse(Result(String, rsvp.Error))
 }
 
 fn init(_flags) -> #(Model, effect.Effect(Msg)) {
@@ -56,21 +58,34 @@ fn init(_flags) -> #(Model, effect.Effect(Msg)) {
       answers: dict.new(),
       notes: "",
       submitted: False,
-      error: "",
+      error: Ok(""),
     )
-  #(model, fetch_questions())
+
+  let effect = fetch_questions(on_response: QuestionsLoaded)
+  #(model, effect)
 }
 
-fn fetch_questions() -> effect.Effect(Msg) {
-  effect.from(fn(dispatch) {
-    do_fetch_questions(fn(result) { dispatch(QuestionsLoaded(result)) })
-  })
+fn fetch_questions(
+  on_response handle_response: fn(Result(List(Question), rsvp.Error)) -> Msg,
+) -> effect.Effect(Msg) {
+  let url = "/api/questions"
+  let decoder = decode.list(question_decoder())
+  let handler = rsvp.expect_json(decoder, handle_response)
+  rsvp.get(url, handler)
 }
 
-@external(javascript, "./survey_ffi.mjs", "fetchQuestions")
-fn do_fetch_questions(
-  callback: fn(Result(List(Question), String)) -> Nil,
-) -> Nil
+fn question_decoder() -> Decoder(Question) {
+  use id <- decode.field("id", decode.string)
+  use prompt <- decode.field("prompt", decode.string)
+  use help_text <- decode.field("help_text", decode.string)
+
+  decode.success(Question(id: id, prompt: prompt, help_text: help_text))
+}
+
+//@external(javascript, "./survey_ffi.mjs", "fetchQuestions")
+//fn do_fetch_questions(
+//  callback: fn(Result(List(Question), String)) -> Nil,
+//) -> Nil
 
 pub fn parse_questions(body: String) -> Result(List(Question), Nil) {
   // Simple JSON array parser for [{id: string, prompt: string, help_text: string}, ...]
@@ -145,7 +160,7 @@ fn update(model: Model, msg: Msg) -> #(Model, effect.Effect(Msg)) {
     }
 
     QuestionsLoaded(Error(err)) -> {
-      #(Model(..model, error: err, loading: False), effect.none())
+      #(Model(..model, error: Error(err), loading: False), effect.none())
     }
 
     SetName(name) -> {
@@ -170,18 +185,15 @@ fn update(model: Model, msg: Msg) -> #(Model, effect.Effect(Msg)) {
     }
 
     Submit -> {
-      #(
-        Model(..model, submitted: True, error: "Survey submitted!"),
-        effect.none(),
-      )
+      #(Model(..model, submitted: True, error: Ok("")), effect.none())
     }
 
     SubmitResponse(Ok(msg)) -> {
-      #(Model(..model, submitted: True, error: msg), effect.none())
+      #(Model(..model, submitted: True, error: Ok(msg)), effect.none())
     }
 
     SubmitResponse(Error(err)) -> {
-      #(Model(..model, error: "Error: " <> err), effect.none())
+      #(Model(..model, error: Error(err)), effect.none())
     }
   }
 }
@@ -293,8 +305,8 @@ fn view_form(model: Model) -> element.Element(Msg) {
         ]),
       ]),
       case model.error {
-        "" -> html.text("")
-        err -> html.div([attribute.class("message")], [element.text(err)])
+        Ok(text) -> html.text(text)
+        Error(_) -> html.div([attribute.class("message")], [element.text("")])
       },
     ]),
   ])

@@ -598,6 +598,22 @@ var Option$Some$0 = (value) => value[0];
 
 class None extends CustomType {
 }
+function to_result(option, e) {
+  if (option instanceof Some) {
+    let a = option[0];
+    return new Ok(a);
+  } else {
+    return new Error(e);
+  }
+}
+function unwrap(option, default$) {
+  if (option instanceof Some) {
+    let x = option[0];
+    return x;
+  } else {
+    return default$;
+  }
+}
 
 // build/dev/javascript/gleam_stdlib/gleam/dict.mjs
 function keys(dict) {
@@ -616,6 +632,349 @@ var Order$Eq = () => new Eq;
 class Gt extends CustomType {
 }
 var Order$Gt = () => new Gt;
+
+// build/dev/javascript/gleam_stdlib/gleam_stdlib.mjs
+function identity(x) {
+  return x;
+}
+function to_string(term) {
+  return term.toString();
+}
+function graphemes(string) {
+  const iterator = graphemes_iterator(string);
+  if (iterator) {
+    return arrayToList(Array.from(iterator).map((item) => item.segment));
+  } else {
+    return arrayToList(string.match(/./gsu));
+  }
+}
+var segmenter = undefined;
+function graphemes_iterator(string) {
+  if (globalThis.Intl && Intl.Segmenter) {
+    segmenter ||= new Intl.Segmenter;
+    return segmenter.segment(string)[Symbol.iterator]();
+  }
+}
+function pop_codeunit(str) {
+  return [str.charCodeAt(0) | 0, str.slice(1)];
+}
+function lowercase(string) {
+  return string.toLowerCase();
+}
+function split(xs, pattern) {
+  return arrayToList(xs.split(pattern));
+}
+function string_codeunit_slice(str, from2, length) {
+  return str.slice(from2, from2 + length);
+}
+function starts_with(haystack, needle) {
+  return haystack.startsWith(needle);
+}
+var unicode_whitespaces = [
+  " ",
+  "\t",
+  `
+`,
+  "\v",
+  "\f",
+  "\r",
+  "",
+  "\u2028",
+  "\u2029"
+].join("");
+var trim_start_regex = /* @__PURE__ */ new RegExp(`^[${unicode_whitespaces}]*`);
+var trim_end_regex = /* @__PURE__ */ new RegExp(`[${unicode_whitespaces}]*$`);
+function classify_dynamic(data2) {
+  if (typeof data2 === "string") {
+    return "String";
+  } else if (typeof data2 === "boolean") {
+    return "Bool";
+  } else if (isResult(data2)) {
+    return "Result";
+  } else if (isList(data2)) {
+    return "List";
+  } else if (data2 instanceof BitArray) {
+    return "BitArray";
+  } else if (data2 instanceof Dict) {
+    return "Dict";
+  } else if (Number.isInteger(data2)) {
+    return "Int";
+  } else if (Array.isArray(data2)) {
+    return `Array`;
+  } else if (typeof data2 === "number") {
+    return "Float";
+  } else if (data2 === null) {
+    return "Nil";
+  } else if (data2 === undefined) {
+    return "Nil";
+  } else {
+    const type = typeof data2;
+    return type.charAt(0).toUpperCase() + type.slice(1);
+  }
+}
+var MIN_I32 = -(2 ** 31);
+var MAX_I32 = 2 ** 31 - 1;
+var U32 = 2 ** 32;
+var MAX_SAFE = Number.MAX_SAFE_INTEGER;
+var MIN_SAFE = Number.MIN_SAFE_INTEGER;
+function float_to_string(float) {
+  const string = float.toString().replace("+", "");
+  if (string.indexOf(".") >= 0) {
+    return string;
+  } else {
+    const index2 = string.indexOf("e");
+    if (index2 >= 0) {
+      return string.slice(0, index2) + ".0" + string.slice(index2);
+    } else {
+      return string + ".0";
+    }
+  }
+}
+
+class Inspector {
+  #references = new Set;
+  inspect(v) {
+    const t = typeof v;
+    if (v === true)
+      return "True";
+    if (v === false)
+      return "False";
+    if (v === null)
+      return "//js(null)";
+    if (v === undefined)
+      return "Nil";
+    if (t === "string")
+      return this.#string(v);
+    if (t === "bigint" || Number.isInteger(v))
+      return v.toString();
+    if (t === "number")
+      return float_to_string(v);
+    if (v instanceof UtfCodepoint)
+      return this.#utfCodepoint(v);
+    if (v instanceof BitArray)
+      return this.#bit_array(v);
+    if (v instanceof RegExp)
+      return `//js(${v})`;
+    if (v instanceof Date)
+      return `//js(Date("${v.toISOString()}"))`;
+    if (v instanceof globalThis.Error)
+      return `//js(${v.toString()})`;
+    if (v instanceof Function) {
+      const args = [];
+      for (const i of Array(v.length).keys())
+        args.push(String.fromCharCode(i + 97));
+      return `//fn(${args.join(", ")}) { ... }`;
+    }
+    if (this.#references.size === this.#references.add(v).size) {
+      return "//js(circular reference)";
+    }
+    let printed;
+    if (Array.isArray(v)) {
+      printed = `#(${v.map((v2) => this.inspect(v2)).join(", ")})`;
+    } else if (isList(v)) {
+      printed = this.#list(v);
+    } else if (v instanceof CustomType) {
+      printed = this.#customType(v);
+    } else if (v instanceof Dict) {
+      printed = this.#dict(v);
+    } else if (v instanceof Set) {
+      return `//js(Set(${[...v].map((v2) => this.inspect(v2)).join(", ")}))`;
+    } else {
+      printed = this.#object(v);
+    }
+    this.#references.delete(v);
+    return printed;
+  }
+  #object(v) {
+    const name = Object.getPrototypeOf(v)?.constructor?.name || "Object";
+    const props = [];
+    for (const k of Object.keys(v)) {
+      props.push(`${this.inspect(k)}: ${this.inspect(v[k])}`);
+    }
+    const body = props.length ? " " + props.join(", ") + " " : "";
+    const head = name === "Object" ? "" : name + " ";
+    return `//js(${head}{${body}})`;
+  }
+  #dict(map2) {
+    let body = "dict.from_list([";
+    let first = true;
+    body = fold(map2, body, (body2, key, value) => {
+      if (!first)
+        body2 = body2 + ", ";
+      first = false;
+      return body2 + "#(" + this.inspect(key) + ", " + this.inspect(value) + ")";
+    });
+    return body + "])";
+  }
+  #customType(record) {
+    const props = Object.keys(record).map((label) => {
+      const value = this.inspect(record[label]);
+      return isNaN(parseInt(label)) ? `${label}: ${value}` : value;
+    }).join(", ");
+    return props ? `${record.constructor.name}(${props})` : record.constructor.name;
+  }
+  #list(list) {
+    if (List$isEmpty(list)) {
+      return "[]";
+    }
+    let char_out = 'charlist.from_string("';
+    let list_out = "[";
+    let current = list;
+    while (List$isNonEmpty(current)) {
+      let element = current.head;
+      current = current.tail;
+      if (list_out !== "[") {
+        list_out += ", ";
+      }
+      list_out += this.inspect(element);
+      if (char_out) {
+        if (Number.isInteger(element) && element >= 32 && element <= 126) {
+          char_out += String.fromCharCode(element);
+        } else {
+          char_out = null;
+        }
+      }
+    }
+    if (char_out) {
+      return char_out + '")';
+    } else {
+      return list_out + "]";
+    }
+  }
+  #string(str) {
+    let new_str = '"';
+    for (let i = 0;i < str.length; i++) {
+      const char = str[i];
+      switch (char) {
+        case `
+`:
+          new_str += "\\n";
+          break;
+        case "\r":
+          new_str += "\\r";
+          break;
+        case "\t":
+          new_str += "\\t";
+          break;
+        case "\f":
+          new_str += "\\f";
+          break;
+        case "\\":
+          new_str += "\\\\";
+          break;
+        case '"':
+          new_str += "\\\"";
+          break;
+        default:
+          if (char < " " || char > "~" && char < " ") {
+            new_str += "\\u{" + char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "}";
+          } else {
+            new_str += char;
+          }
+      }
+    }
+    new_str += '"';
+    return new_str;
+  }
+  #utfCodepoint(codepoint) {
+    return `//utfcodepoint(${String.fromCodePoint(codepoint.value)})`;
+  }
+  #bit_array(bits2) {
+    if (bits2.bitSize === 0) {
+      return "<<>>";
+    }
+    let acc = "<<";
+    for (let i = 0;i < bits2.byteSize - 1; i++) {
+      acc += bits2.byteAt(i).toString();
+      acc += ", ";
+    }
+    if (bits2.byteSize * 8 === bits2.bitSize) {
+      acc += bits2.byteAt(bits2.byteSize - 1).toString();
+    } else {
+      const trailingBitsCount = bits2.bitSize % 8;
+      acc += bits2.byteAt(bits2.byteSize - 1) >> 8 - trailingBitsCount;
+      acc += `:size(${trailingBitsCount})`;
+    }
+    acc += ">>";
+    return acc;
+  }
+}
+function index2(data2, key) {
+  if (data2 instanceof Dict) {
+    const result = get(data2, key);
+    return Result$Ok(result.isOk() ? new Some(result[0]) : new None);
+  }
+  if (data2 instanceof WeakMap || data2 instanceof Map) {
+    const token = {};
+    const entry = data2.get(key, token);
+    if (entry === token)
+      return Result$Ok(new None);
+    return Result$Ok(new Some(entry));
+  }
+  const key_is_int = Number.isInteger(key);
+  if (key_is_int && key >= 0 && key < 8 && isList(data2)) {
+    let i = 0;
+    for (const value of data2) {
+      if (i === key)
+        return Result$Ok(new Some(value));
+      i++;
+    }
+    return Result$Error("Indexable");
+  }
+  if (key_is_int && Array.isArray(data2) || data2 && typeof data2 === "object" || data2 && Object.getPrototypeOf(data2) === Object.prototype) {
+    if (key in data2)
+      return Result$Ok(new Some(data2[key]));
+    return Result$Ok(new None);
+  }
+  return Result$Error(key_is_int ? "Indexable" : "Dict");
+}
+function list(data2, decode, pushPath, index3, emptyList) {
+  if (!(isList(data2) || Array.isArray(data2))) {
+    const error = DecodeError$DecodeError("List", classify_dynamic(data2), emptyList);
+    return [emptyList, arrayToList([error])];
+  }
+  const decoded = [];
+  for (const element of data2) {
+    const layer = decode(element);
+    const [out, errors] = layer;
+    if (List$isNonEmpty(errors)) {
+      const [_, errors2] = pushPath(layer, index3.toString());
+      return [emptyList, errors2];
+    }
+    decoded.push(out);
+    index3++;
+  }
+  return [arrayToList(decoded), emptyList];
+}
+function float(data2) {
+  if (typeof data2 === "number")
+    return Result$Ok(data2);
+  return Result$Error(0);
+}
+function int(data2) {
+  if (Number.isInteger(data2))
+    return Result$Ok(data2);
+  return Result$Error(0);
+}
+function string(data2) {
+  if (typeof data2 === "string")
+    return Result$Ok(data2);
+  return Result$Error("");
+}
+function arrayToList(array) {
+  let list2 = List$Empty();
+  let i = array.length;
+  while (i--) {
+    list2 = List$NonEmpty(array[i], list2);
+  }
+  return list2;
+}
+function isList(data2) {
+  return List$isEmpty(data2) || List$isNonEmpty(data2);
+}
+function isResult(data2) {
+  return Result$isOk(data2) || Result$isError(data2);
+}
 
 // build/dev/javascript/gleam_stdlib/gleam/list.mjs
 class Ascending extends CustomType {
@@ -637,19 +996,19 @@ function reverse_and_prepend(loop$prefix, loop$suffix) {
     }
   }
 }
-function reverse(list) {
-  return reverse_and_prepend(list, toList([]));
+function reverse(list2) {
+  return reverse_and_prepend(list2, toList([]));
 }
 function filter_map_loop(loop$list, loop$fun, loop$acc) {
   while (true) {
-    let list = loop$list;
+    let list2 = loop$list;
     let fun = loop$fun;
     let acc = loop$acc;
-    if (list instanceof Empty) {
+    if (list2 instanceof Empty) {
       return reverse(acc);
     } else {
-      let first$1 = list.head;
-      let rest$1 = list.tail;
+      let first$1 = list2.head;
+      let rest$1 = list2.tail;
       let _block;
       let $ = fun(first$1);
       if ($ instanceof Ok) {
@@ -665,27 +1024,27 @@ function filter_map_loop(loop$list, loop$fun, loop$acc) {
     }
   }
 }
-function filter_map(list, fun) {
-  return filter_map_loop(list, fun, toList([]));
+function filter_map(list2, fun) {
+  return filter_map_loop(list2, fun, toList([]));
 }
 function map_loop(loop$list, loop$fun, loop$acc) {
   while (true) {
-    let list = loop$list;
+    let list2 = loop$list;
     let fun = loop$fun;
     let acc = loop$acc;
-    if (list instanceof Empty) {
+    if (list2 instanceof Empty) {
       return reverse(acc);
     } else {
-      let first$1 = list.head;
-      let rest$1 = list.tail;
+      let first$1 = list2.head;
+      let rest$1 = list2.tail;
       loop$list = rest$1;
       loop$fun = fun;
       loop$acc = prepend(fun(first$1), acc);
     }
   }
 }
-function map2(list, fun) {
-  return map_loop(list, fun, toList([]));
+function map2(list2, fun) {
+  return map_loop(list2, fun, toList([]));
 }
 function append_loop(loop$first, loop$second) {
   while (true) {
@@ -704,43 +1063,62 @@ function append_loop(loop$first, loop$second) {
 function append(first, second) {
   return append_loop(reverse(first), second);
 }
-function prepend2(list, item) {
-  return prepend(item, list);
+function prepend2(list2, item) {
+  return prepend(item, list2);
 }
 function fold2(loop$list, loop$initial, loop$fun) {
   while (true) {
-    let list = loop$list;
+    let list2 = loop$list;
     let initial = loop$initial;
     let fun = loop$fun;
-    if (list instanceof Empty) {
+    if (list2 instanceof Empty) {
       return initial;
     } else {
-      let first$1 = list.head;
-      let rest$1 = list.tail;
+      let first$1 = list2.head;
+      let rest$1 = list2.tail;
       loop$list = rest$1;
       loop$initial = fun(initial, first$1);
       loop$fun = fun;
     }
   }
 }
+function find_map(loop$list, loop$fun) {
+  while (true) {
+    let list2 = loop$list;
+    let fun = loop$fun;
+    if (list2 instanceof Empty) {
+      return new Error(undefined);
+    } else {
+      let first$1 = list2.head;
+      let rest$1 = list2.tail;
+      let $ = fun(first$1);
+      if ($ instanceof Ok) {
+        return $;
+      } else {
+        loop$list = rest$1;
+        loop$fun = fun;
+      }
+    }
+  }
+}
 function sequences(loop$list, loop$compare, loop$growing, loop$direction, loop$prev, loop$acc) {
   while (true) {
-    let list = loop$list;
+    let list2 = loop$list;
     let compare2 = loop$compare;
     let growing = loop$growing;
     let direction = loop$direction;
     let prev = loop$prev;
     let acc = loop$acc;
     let growing$1 = prepend(prev, growing);
-    if (list instanceof Empty) {
+    if (list2 instanceof Empty) {
       if (direction instanceof Ascending) {
         return prepend(reverse(growing$1), acc);
       } else {
         return prepend(growing$1, acc);
       }
     } else {
-      let new$1 = list.head;
-      let rest$1 = list.tail;
+      let new$1 = list2.head;
+      let rest$1 = list2.tail;
       let $ = compare2(prev, new$1);
       if (direction instanceof Ascending) {
         if ($ instanceof Lt) {
@@ -866,11 +1244,11 @@ function merge_ascendings(loop$list1, loop$list2, loop$compare, loop$acc) {
     let compare2 = loop$compare;
     let acc = loop$acc;
     if (list1 instanceof Empty) {
-      let list = list2;
-      return reverse_and_prepend(list, acc);
+      let list3 = list2;
+      return reverse_and_prepend(list3, acc);
     } else if (list2 instanceof Empty) {
-      let list = list1;
-      return reverse_and_prepend(list, acc);
+      let list3 = list1;
+      return reverse_and_prepend(list3, acc);
     } else {
       let first1 = list1.head;
       let rest1 = list1.tail;
@@ -927,11 +1305,11 @@ function merge_descendings(loop$list1, loop$list2, loop$compare, loop$acc) {
     let compare2 = loop$compare;
     let acc = loop$acc;
     if (list1 instanceof Empty) {
-      let list = list2;
-      return reverse_and_prepend(list, acc);
+      let list3 = list2;
+      return reverse_and_prepend(list3, acc);
     } else if (list2 instanceof Empty) {
-      let list = list1;
-      return reverse_and_prepend(list, acc);
+      let list3 = list1;
+      return reverse_and_prepend(list3, acc);
     } else {
       let first1 = list1.head;
       let rest1 = list1.tail;
@@ -1013,15 +1391,15 @@ function merge_all(loop$sequences, loop$direction, loop$compare) {
     }
   }
 }
-function sort(list, compare2) {
-  if (list instanceof Empty) {
-    return list;
+function sort(list2, compare2) {
+  if (list2 instanceof Empty) {
+    return list2;
   } else {
-    let $ = list.tail;
+    let $ = list2.tail;
     if ($ instanceof Empty) {
-      return list;
+      return list2;
     } else {
-      let x = list.head;
+      let x = list2.head;
       let y = $.head;
       let rest$1 = $.tail;
       let _block;
@@ -1039,15 +1417,29 @@ function sort(list, compare2) {
     }
   }
 }
+function key_find(keyword_list, desired_key) {
+  return find_map(keyword_list, (keyword) => {
+    let key;
+    let value;
+    key = keyword[0];
+    value = keyword[1];
+    let $ = isEqual(key, desired_key);
+    if ($) {
+      return new Ok(value);
+    } else {
+      return new Error(undefined);
+    }
+  });
+}
 function each(loop$list, loop$f) {
   while (true) {
-    let list = loop$list;
+    let list2 = loop$list;
     let f = loop$f;
-    if (list instanceof Empty) {
+    if (list2 instanceof Empty) {
       return;
     } else {
-      let first$1 = list.head;
-      let rest$1 = list.tail;
+      let first$1 = list2.head;
+      let rest$1 = list2.tail;
       f(first$1);
       loop$list = rest$1;
       loop$f = f;
@@ -1063,10 +1455,10 @@ function concat_loop(loop$strings, loop$accumulator) {
     if (strings instanceof Empty) {
       return accumulator;
     } else {
-      let string = strings.head;
+      let string2 = strings.head;
       let strings$1 = strings.tail;
       loop$strings = strings$1;
-      loop$accumulator = accumulator + string;
+      loop$accumulator = accumulator + string2;
     }
   }
 }
@@ -1297,340 +1689,6 @@ function field(field_name, field_decoder, next) {
   return subfield(toList([field_name]), field_decoder, next);
 }
 
-// build/dev/javascript/gleam_stdlib/gleam_stdlib.mjs
-function identity(x) {
-  return x;
-}
-function to_string(term) {
-  return term.toString();
-}
-function graphemes(string3) {
-  const iterator = graphemes_iterator(string3);
-  if (iterator) {
-    return arrayToList(Array.from(iterator).map((item) => item.segment));
-  } else {
-    return arrayToList(string3.match(/./gsu));
-  }
-}
-var segmenter = undefined;
-function graphemes_iterator(string3) {
-  if (globalThis.Intl && Intl.Segmenter) {
-    segmenter ||= new Intl.Segmenter;
-    return segmenter.segment(string3)[Symbol.iterator]();
-  }
-}
-function split(xs, pattern) {
-  return arrayToList(xs.split(pattern));
-}
-function starts_with(haystack, needle) {
-  return haystack.startsWith(needle);
-}
-var unicode_whitespaces = [
-  " ",
-  "\t",
-  `
-`,
-  "\v",
-  "\f",
-  "\r",
-  "",
-  "\u2028",
-  "\u2029"
-].join("");
-var trim_start_regex = /* @__PURE__ */ new RegExp(`^[${unicode_whitespaces}]*`);
-var trim_end_regex = /* @__PURE__ */ new RegExp(`[${unicode_whitespaces}]*$`);
-function classify_dynamic(data2) {
-  if (typeof data2 === "string") {
-    return "String";
-  } else if (typeof data2 === "boolean") {
-    return "Bool";
-  } else if (isResult(data2)) {
-    return "Result";
-  } else if (isList(data2)) {
-    return "List";
-  } else if (data2 instanceof BitArray) {
-    return "BitArray";
-  } else if (data2 instanceof Dict) {
-    return "Dict";
-  } else if (Number.isInteger(data2)) {
-    return "Int";
-  } else if (Array.isArray(data2)) {
-    return `Array`;
-  } else if (typeof data2 === "number") {
-    return "Float";
-  } else if (data2 === null) {
-    return "Nil";
-  } else if (data2 === undefined) {
-    return "Nil";
-  } else {
-    const type = typeof data2;
-    return type.charAt(0).toUpperCase() + type.slice(1);
-  }
-}
-var MIN_I32 = -(2 ** 31);
-var MAX_I32 = 2 ** 31 - 1;
-var U32 = 2 ** 32;
-var MAX_SAFE = Number.MAX_SAFE_INTEGER;
-var MIN_SAFE = Number.MIN_SAFE_INTEGER;
-function float_to_string(float3) {
-  const string3 = float3.toString().replace("+", "");
-  if (string3.indexOf(".") >= 0) {
-    return string3;
-  } else {
-    const index4 = string3.indexOf("e");
-    if (index4 >= 0) {
-      return string3.slice(0, index4) + ".0" + string3.slice(index4);
-    } else {
-      return string3 + ".0";
-    }
-  }
-}
-
-class Inspector {
-  #references = new Set;
-  inspect(v) {
-    const t = typeof v;
-    if (v === true)
-      return "True";
-    if (v === false)
-      return "False";
-    if (v === null)
-      return "//js(null)";
-    if (v === undefined)
-      return "Nil";
-    if (t === "string")
-      return this.#string(v);
-    if (t === "bigint" || Number.isInteger(v))
-      return v.toString();
-    if (t === "number")
-      return float_to_string(v);
-    if (v instanceof UtfCodepoint)
-      return this.#utfCodepoint(v);
-    if (v instanceof BitArray)
-      return this.#bit_array(v);
-    if (v instanceof RegExp)
-      return `//js(${v})`;
-    if (v instanceof Date)
-      return `//js(Date("${v.toISOString()}"))`;
-    if (v instanceof globalThis.Error)
-      return `//js(${v.toString()})`;
-    if (v instanceof Function) {
-      const args = [];
-      for (const i of Array(v.length).keys())
-        args.push(String.fromCharCode(i + 97));
-      return `//fn(${args.join(", ")}) { ... }`;
-    }
-    if (this.#references.size === this.#references.add(v).size) {
-      return "//js(circular reference)";
-    }
-    let printed;
-    if (Array.isArray(v)) {
-      printed = `#(${v.map((v2) => this.inspect(v2)).join(", ")})`;
-    } else if (isList(v)) {
-      printed = this.#list(v);
-    } else if (v instanceof CustomType) {
-      printed = this.#customType(v);
-    } else if (v instanceof Dict) {
-      printed = this.#dict(v);
-    } else if (v instanceof Set) {
-      return `//js(Set(${[...v].map((v2) => this.inspect(v2)).join(", ")}))`;
-    } else {
-      printed = this.#object(v);
-    }
-    this.#references.delete(v);
-    return printed;
-  }
-  #object(v) {
-    const name = Object.getPrototypeOf(v)?.constructor?.name || "Object";
-    const props = [];
-    for (const k of Object.keys(v)) {
-      props.push(`${this.inspect(k)}: ${this.inspect(v[k])}`);
-    }
-    const body = props.length ? " " + props.join(", ") + " " : "";
-    const head = name === "Object" ? "" : name + " ";
-    return `//js(${head}{${body}})`;
-  }
-  #dict(map4) {
-    let body = "dict.from_list([";
-    let first = true;
-    body = fold(map4, body, (body2, key, value) => {
-      if (!first)
-        body2 = body2 + ", ";
-      first = false;
-      return body2 + "#(" + this.inspect(key) + ", " + this.inspect(value) + ")";
-    });
-    return body + "])";
-  }
-  #customType(record) {
-    const props = Object.keys(record).map((label) => {
-      const value = this.inspect(record[label]);
-      return isNaN(parseInt(label)) ? `${label}: ${value}` : value;
-    }).join(", ");
-    return props ? `${record.constructor.name}(${props})` : record.constructor.name;
-  }
-  #list(list3) {
-    if (List$isEmpty(list3)) {
-      return "[]";
-    }
-    let char_out = 'charlist.from_string("';
-    let list_out = "[";
-    let current = list3;
-    while (List$isNonEmpty(current)) {
-      let element = current.head;
-      current = current.tail;
-      if (list_out !== "[") {
-        list_out += ", ";
-      }
-      list_out += this.inspect(element);
-      if (char_out) {
-        if (Number.isInteger(element) && element >= 32 && element <= 126) {
-          char_out += String.fromCharCode(element);
-        } else {
-          char_out = null;
-        }
-      }
-    }
-    if (char_out) {
-      return char_out + '")';
-    } else {
-      return list_out + "]";
-    }
-  }
-  #string(str) {
-    let new_str = '"';
-    for (let i = 0;i < str.length; i++) {
-      const char = str[i];
-      switch (char) {
-        case `
-`:
-          new_str += "\\n";
-          break;
-        case "\r":
-          new_str += "\\r";
-          break;
-        case "\t":
-          new_str += "\\t";
-          break;
-        case "\f":
-          new_str += "\\f";
-          break;
-        case "\\":
-          new_str += "\\\\";
-          break;
-        case '"':
-          new_str += "\\\"";
-          break;
-        default:
-          if (char < " " || char > "~" && char < " ") {
-            new_str += "\\u{" + char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "}";
-          } else {
-            new_str += char;
-          }
-      }
-    }
-    new_str += '"';
-    return new_str;
-  }
-  #utfCodepoint(codepoint2) {
-    return `//utfcodepoint(${String.fromCodePoint(codepoint2.value)})`;
-  }
-  #bit_array(bits2) {
-    if (bits2.bitSize === 0) {
-      return "<<>>";
-    }
-    let acc = "<<";
-    for (let i = 0;i < bits2.byteSize - 1; i++) {
-      acc += bits2.byteAt(i).toString();
-      acc += ", ";
-    }
-    if (bits2.byteSize * 8 === bits2.bitSize) {
-      acc += bits2.byteAt(bits2.byteSize - 1).toString();
-    } else {
-      const trailingBitsCount = bits2.bitSize % 8;
-      acc += bits2.byteAt(bits2.byteSize - 1) >> 8 - trailingBitsCount;
-      acc += `:size(${trailingBitsCount})`;
-    }
-    acc += ">>";
-    return acc;
-  }
-}
-function index2(data2, key) {
-  if (data2 instanceof Dict) {
-    const result = get(data2, key);
-    return Result$Ok(result.isOk() ? new Some(result[0]) : new None);
-  }
-  if (data2 instanceof WeakMap || data2 instanceof Map) {
-    const token = {};
-    const entry = data2.get(key, token);
-    if (entry === token)
-      return Result$Ok(new None);
-    return Result$Ok(new Some(entry));
-  }
-  const key_is_int = Number.isInteger(key);
-  if (key_is_int && key >= 0 && key < 8 && isList(data2)) {
-    let i = 0;
-    for (const value of data2) {
-      if (i === key)
-        return Result$Ok(new Some(value));
-      i++;
-    }
-    return Result$Error("Indexable");
-  }
-  if (key_is_int && Array.isArray(data2) || data2 && typeof data2 === "object" || data2 && Object.getPrototypeOf(data2) === Object.prototype) {
-    if (key in data2)
-      return Result$Ok(new Some(data2[key]));
-    return Result$Ok(new None);
-  }
-  return Result$Error(key_is_int ? "Indexable" : "Dict");
-}
-function list(data2, decode, pushPath, index4, emptyList) {
-  if (!(isList(data2) || Array.isArray(data2))) {
-    const error = DecodeError$DecodeError("List", classify_dynamic(data2), emptyList);
-    return [emptyList, arrayToList([error])];
-  }
-  const decoded = [];
-  for (const element of data2) {
-    const layer = decode(element);
-    const [out, errors] = layer;
-    if (List$isNonEmpty(errors)) {
-      const [_, errors2] = pushPath(layer, index4.toString());
-      return [emptyList, errors2];
-    }
-    decoded.push(out);
-    index4++;
-  }
-  return [arrayToList(decoded), emptyList];
-}
-function float(data2) {
-  if (typeof data2 === "number")
-    return Result$Ok(data2);
-  return Result$Error(0);
-}
-function int(data2) {
-  if (Number.isInteger(data2))
-    return Result$Ok(data2);
-  return Result$Error(0);
-}
-function string(data2) {
-  if (typeof data2 === "string")
-    return Result$Ok(data2);
-  return Result$Error("");
-}
-function arrayToList(array) {
-  let list3 = List$Empty();
-  let i = array.length;
-  while (i--) {
-    list3 = List$NonEmpty(array[i], list3);
-  }
-  return list3;
-}
-function isList(data2) {
-  return List$isEmpty(data2) || List$isNonEmpty(data2);
-}
-function isResult(data2) {
-  return Result$isOk(data2) || Result$isError(data2);
-}
-
 // build/dev/javascript/gleam_stdlib/gleam/result.mjs
 function map4(result, fun) {
   if (result instanceof Ok) {
@@ -1640,12 +1698,35 @@ function map4(result, fun) {
     return result;
   }
 }
-function unwrap(result, default$) {
+function map_error(result, fun) {
+  if (result instanceof Ok) {
+    return result;
+  } else {
+    let error = result[0];
+    return new Error(fun(error));
+  }
+}
+function try$(result, fun) {
+  if (result instanceof Ok) {
+    let x = result[0];
+    return fun(x);
+  } else {
+    return result;
+  }
+}
+function unwrap2(result, default$) {
   if (result instanceof Ok) {
     let v = result[0];
     return v;
   } else {
     return default$;
+  }
+}
+function replace_error(result, error) {
+  if (result instanceof Ok) {
+    return result;
+  } else {
+    return new Error(error);
   }
 }
 function values2(results) {
@@ -1670,8 +1751,121 @@ function identity2(x) {
 function identity3(x) {
   return x;
 }
+function decode(string3) {
+  try {
+    const result = JSON.parse(string3);
+    return Result$Ok(result);
+  } catch (err) {
+    return Result$Error(getJsonDecodeError(err, string3));
+  }
+}
+function getJsonDecodeError(stdErr, json) {
+  if (isUnexpectedEndOfInput(stdErr))
+    return DecodeError$UnexpectedEndOfInput();
+  return toUnexpectedByteError(stdErr, json);
+}
+function isUnexpectedEndOfInput(err) {
+  const unexpectedEndOfInputRegex = /((unexpected (end|eof))|(end of data)|(unterminated string)|(json( parse error|\.parse)\: expected '(\:|\}|\])'))/i;
+  return unexpectedEndOfInputRegex.test(err.message);
+}
+function toUnexpectedByteError(err, json) {
+  let converters = [
+    v8UnexpectedByteError,
+    oldV8UnexpectedByteError,
+    jsCoreUnexpectedByteError,
+    spidermonkeyUnexpectedByteError
+  ];
+  for (let converter of converters) {
+    let result = converter(err, json);
+    if (result)
+      return result;
+  }
+  return DecodeError$UnexpectedByte("");
+}
+function v8UnexpectedByteError(err) {
+  const regex = /unexpected token '(.)', ".+" is not valid JSON/i;
+  const match = regex.exec(err.message);
+  if (!match)
+    return null;
+  const byte = toHex(match[1]);
+  return DecodeError$UnexpectedByte(byte);
+}
+function oldV8UnexpectedByteError(err) {
+  const regex = /unexpected token (.) in JSON at position (\d+)/i;
+  const match = regex.exec(err.message);
+  if (!match)
+    return null;
+  const byte = toHex(match[1]);
+  return DecodeError$UnexpectedByte(byte);
+}
+function spidermonkeyUnexpectedByteError(err, json) {
+  const regex = /(unexpected character|expected .*) at line (\d+) column (\d+)/i;
+  const match = regex.exec(err.message);
+  if (!match)
+    return null;
+  const line = Number(match[2]);
+  const column = Number(match[3]);
+  const position = getPositionFromMultiline(line, column, json);
+  const byte = toHex(json[position]);
+  return DecodeError$UnexpectedByte(byte);
+}
+function jsCoreUnexpectedByteError(err) {
+  const regex = /unexpected (identifier|token) "(.)"/i;
+  const match = regex.exec(err.message);
+  if (!match)
+    return null;
+  const byte = toHex(match[2]);
+  return DecodeError$UnexpectedByte(byte);
+}
+function toHex(char) {
+  return "0x" + char.charCodeAt(0).toString(16).toUpperCase();
+}
+function getPositionFromMultiline(line, column, string3) {
+  if (line === 1)
+    return column - 1;
+  let currentLn = 1;
+  let position = 0;
+  string3.split("").find((char, idx) => {
+    if (char === `
+`)
+      currentLn += 1;
+    if (currentLn === line) {
+      position = idx + column;
+      return true;
+    }
+    return false;
+  });
+  return position;
+}
 
 // build/dev/javascript/gleam_json/gleam/json.mjs
+class UnexpectedEndOfInput extends CustomType {
+}
+var DecodeError$UnexpectedEndOfInput = () => new UnexpectedEndOfInput;
+class UnexpectedByte extends CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+var DecodeError$UnexpectedByte = ($0) => new UnexpectedByte($0);
+class UnableToDecode extends CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+function do_parse(json, decoder) {
+  return try$(decode(json), (dynamic_value) => {
+    let _pipe = run(dynamic_value, decoder);
+    return map_error(_pipe, (var0) => {
+      return new UnableToDecode(var0);
+    });
+  });
+}
+function parse(json, decoder) {
+  return do_parse(json, decoder);
+}
 function string3(input) {
   return identity3(input);
 }
@@ -5235,13 +5429,928 @@ function on_submit(msg) {
   }));
   return prevent_default(_pipe);
 }
-// build/dev/javascript/ai_app_challenge_frontend/pages/survey_ffi.mjs
-function fetchQuestions(callback) {
-  fetch("/api/questions").then((response) => response.json()).then((data2) => callback({ Ok: data2 })).catch((error) => callback({ Error: error.message }));
+
+// build/dev/javascript/gleam_stdlib/gleam/uri.mjs
+class Uri extends CustomType {
+  constructor(scheme, userinfo, host, port, path, query, fragment3) {
+    super();
+    this.scheme = scheme;
+    this.userinfo = userinfo;
+    this.host = host;
+    this.port = port;
+    this.path = path;
+    this.query = query;
+    this.fragment = fragment3;
+  }
+}
+var empty3 = /* @__PURE__ */ new Uri(/* @__PURE__ */ new None, /* @__PURE__ */ new None, /* @__PURE__ */ new None, /* @__PURE__ */ new None, "", /* @__PURE__ */ new None, /* @__PURE__ */ new None);
+function is_valid_host_within_brackets_char(char) {
+  return 48 >= char && char <= 57 || 65 >= char && char <= 90 || 97 >= char && char <= 122 || char === 58 || char === 46;
+}
+function parse_fragment(rest, pieces) {
+  return new Ok(new Uri(pieces.scheme, pieces.userinfo, pieces.host, pieces.port, pieces.path, pieces.query, new Some(rest)));
+}
+function parse_query_with_question_mark_loop(loop$original, loop$uri_string, loop$pieces, loop$size) {
+  while (true) {
+    let original = loop$original;
+    let uri_string = loop$uri_string;
+    let pieces = loop$pieces;
+    let size3 = loop$size;
+    if (uri_string.startsWith("#")) {
+      if (size3 === 0) {
+        let rest = uri_string.slice(1);
+        return parse_fragment(rest, pieces);
+      } else {
+        let rest = uri_string.slice(1);
+        let query = string_codeunit_slice(original, 0, size3);
+        let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, pieces.host, pieces.port, pieces.path, new Some(query), pieces.fragment);
+        return parse_fragment(rest, pieces$1);
+      }
+    } else if (uri_string === "") {
+      return new Ok(new Uri(pieces.scheme, pieces.userinfo, pieces.host, pieces.port, pieces.path, new Some(original), pieces.fragment));
+    } else {
+      let $ = pop_codeunit(uri_string);
+      let rest;
+      rest = $[1];
+      loop$original = original;
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$size = size3 + 1;
+    }
+  }
+}
+function parse_query_with_question_mark(uri_string, pieces) {
+  return parse_query_with_question_mark_loop(uri_string, uri_string, pieces, 0);
+}
+function parse_path_loop(loop$original, loop$uri_string, loop$pieces, loop$size) {
+  while (true) {
+    let original = loop$original;
+    let uri_string = loop$uri_string;
+    let pieces = loop$pieces;
+    let size3 = loop$size;
+    if (uri_string.startsWith("?")) {
+      let rest = uri_string.slice(1);
+      let path = string_codeunit_slice(original, 0, size3);
+      let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, pieces.host, pieces.port, path, pieces.query, pieces.fragment);
+      return parse_query_with_question_mark(rest, pieces$1);
+    } else if (uri_string.startsWith("#")) {
+      let rest = uri_string.slice(1);
+      let path = string_codeunit_slice(original, 0, size3);
+      let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, pieces.host, pieces.port, path, pieces.query, pieces.fragment);
+      return parse_fragment(rest, pieces$1);
+    } else if (uri_string === "") {
+      return new Ok(new Uri(pieces.scheme, pieces.userinfo, pieces.host, pieces.port, original, pieces.query, pieces.fragment));
+    } else {
+      let $ = pop_codeunit(uri_string);
+      let rest;
+      rest = $[1];
+      loop$original = original;
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$size = size3 + 1;
+    }
+  }
+}
+function parse_path(uri_string, pieces) {
+  return parse_path_loop(uri_string, uri_string, pieces, 0);
+}
+function parse_port_loop(loop$uri_string, loop$pieces, loop$port) {
+  while (true) {
+    let uri_string = loop$uri_string;
+    let pieces = loop$pieces;
+    let port = loop$port;
+    if (uri_string.startsWith("0")) {
+      let rest = uri_string.slice(1);
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$port = port * 10;
+    } else if (uri_string.startsWith("1")) {
+      let rest = uri_string.slice(1);
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$port = port * 10 + 1;
+    } else if (uri_string.startsWith("2")) {
+      let rest = uri_string.slice(1);
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$port = port * 10 + 2;
+    } else if (uri_string.startsWith("3")) {
+      let rest = uri_string.slice(1);
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$port = port * 10 + 3;
+    } else if (uri_string.startsWith("4")) {
+      let rest = uri_string.slice(1);
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$port = port * 10 + 4;
+    } else if (uri_string.startsWith("5")) {
+      let rest = uri_string.slice(1);
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$port = port * 10 + 5;
+    } else if (uri_string.startsWith("6")) {
+      let rest = uri_string.slice(1);
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$port = port * 10 + 6;
+    } else if (uri_string.startsWith("7")) {
+      let rest = uri_string.slice(1);
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$port = port * 10 + 7;
+    } else if (uri_string.startsWith("8")) {
+      let rest = uri_string.slice(1);
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$port = port * 10 + 8;
+    } else if (uri_string.startsWith("9")) {
+      let rest = uri_string.slice(1);
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$port = port * 10 + 9;
+    } else if (uri_string.startsWith("?")) {
+      let rest = uri_string.slice(1);
+      let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, pieces.host, new Some(port), pieces.path, pieces.query, pieces.fragment);
+      return parse_query_with_question_mark(rest, pieces$1);
+    } else if (uri_string.startsWith("#")) {
+      let rest = uri_string.slice(1);
+      let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, pieces.host, new Some(port), pieces.path, pieces.query, pieces.fragment);
+      return parse_fragment(rest, pieces$1);
+    } else if (uri_string.startsWith("/")) {
+      let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, pieces.host, new Some(port), pieces.path, pieces.query, pieces.fragment);
+      return parse_path(uri_string, pieces$1);
+    } else if (uri_string === "") {
+      return new Ok(new Uri(pieces.scheme, pieces.userinfo, pieces.host, new Some(port), pieces.path, pieces.query, pieces.fragment));
+    } else {
+      return new Error(undefined);
+    }
+  }
+}
+function parse_port(uri_string, pieces) {
+  if (uri_string.startsWith(":0")) {
+    let rest = uri_string.slice(2);
+    return parse_port_loop(rest, pieces, 0);
+  } else if (uri_string.startsWith(":1")) {
+    let rest = uri_string.slice(2);
+    return parse_port_loop(rest, pieces, 1);
+  } else if (uri_string.startsWith(":2")) {
+    let rest = uri_string.slice(2);
+    return parse_port_loop(rest, pieces, 2);
+  } else if (uri_string.startsWith(":3")) {
+    let rest = uri_string.slice(2);
+    return parse_port_loop(rest, pieces, 3);
+  } else if (uri_string.startsWith(":4")) {
+    let rest = uri_string.slice(2);
+    return parse_port_loop(rest, pieces, 4);
+  } else if (uri_string.startsWith(":5")) {
+    let rest = uri_string.slice(2);
+    return parse_port_loop(rest, pieces, 5);
+  } else if (uri_string.startsWith(":6")) {
+    let rest = uri_string.slice(2);
+    return parse_port_loop(rest, pieces, 6);
+  } else if (uri_string.startsWith(":7")) {
+    let rest = uri_string.slice(2);
+    return parse_port_loop(rest, pieces, 7);
+  } else if (uri_string.startsWith(":8")) {
+    let rest = uri_string.slice(2);
+    return parse_port_loop(rest, pieces, 8);
+  } else if (uri_string.startsWith(":9")) {
+    let rest = uri_string.slice(2);
+    return parse_port_loop(rest, pieces, 9);
+  } else if (uri_string === ":") {
+    return new Ok(pieces);
+  } else if (uri_string === "") {
+    return new Ok(pieces);
+  } else if (uri_string.startsWith("?")) {
+    let rest = uri_string.slice(1);
+    return parse_query_with_question_mark(rest, pieces);
+  } else if (uri_string.startsWith(":?")) {
+    let rest = uri_string.slice(2);
+    return parse_query_with_question_mark(rest, pieces);
+  } else if (uri_string.startsWith("#")) {
+    let rest = uri_string.slice(1);
+    return parse_fragment(rest, pieces);
+  } else if (uri_string.startsWith(":#")) {
+    let rest = uri_string.slice(2);
+    return parse_fragment(rest, pieces);
+  } else if (uri_string.startsWith("/")) {
+    return parse_path(uri_string, pieces);
+  } else if (uri_string.startsWith(":")) {
+    let rest = uri_string.slice(1);
+    if (rest.startsWith("/")) {
+      return parse_path(rest, pieces);
+    } else {
+      return new Error(undefined);
+    }
+  } else {
+    return new Error(undefined);
+  }
+}
+function parse_host_outside_of_brackets_loop(loop$original, loop$uri_string, loop$pieces, loop$size) {
+  while (true) {
+    let original = loop$original;
+    let uri_string = loop$uri_string;
+    let pieces = loop$pieces;
+    let size3 = loop$size;
+    if (uri_string === "") {
+      return new Ok(new Uri(pieces.scheme, pieces.userinfo, new Some(original), pieces.port, pieces.path, pieces.query, pieces.fragment));
+    } else if (uri_string.startsWith(":")) {
+      let host = string_codeunit_slice(original, 0, size3);
+      let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, new Some(host), pieces.port, pieces.path, pieces.query, pieces.fragment);
+      return parse_port(uri_string, pieces$1);
+    } else if (uri_string.startsWith("/")) {
+      let host = string_codeunit_slice(original, 0, size3);
+      let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, new Some(host), pieces.port, pieces.path, pieces.query, pieces.fragment);
+      return parse_path(uri_string, pieces$1);
+    } else if (uri_string.startsWith("?")) {
+      let rest = uri_string.slice(1);
+      let host = string_codeunit_slice(original, 0, size3);
+      let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, new Some(host), pieces.port, pieces.path, pieces.query, pieces.fragment);
+      return parse_query_with_question_mark(rest, pieces$1);
+    } else if (uri_string.startsWith("#")) {
+      let rest = uri_string.slice(1);
+      let host = string_codeunit_slice(original, 0, size3);
+      let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, new Some(host), pieces.port, pieces.path, pieces.query, pieces.fragment);
+      return parse_fragment(rest, pieces$1);
+    } else {
+      let $ = pop_codeunit(uri_string);
+      let rest;
+      rest = $[1];
+      loop$original = original;
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$size = size3 + 1;
+    }
+  }
+}
+function parse_host_within_brackets_loop(loop$original, loop$uri_string, loop$pieces, loop$size) {
+  while (true) {
+    let original = loop$original;
+    let uri_string = loop$uri_string;
+    let pieces = loop$pieces;
+    let size3 = loop$size;
+    if (uri_string === "") {
+      return new Ok(new Uri(pieces.scheme, pieces.userinfo, new Some(uri_string), pieces.port, pieces.path, pieces.query, pieces.fragment));
+    } else if (uri_string.startsWith("]")) {
+      if (size3 === 0) {
+        let rest = uri_string.slice(1);
+        return parse_port(rest, pieces);
+      } else {
+        let rest = uri_string.slice(1);
+        let host = string_codeunit_slice(original, 0, size3 + 1);
+        let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, new Some(host), pieces.port, pieces.path, pieces.query, pieces.fragment);
+        return parse_port(rest, pieces$1);
+      }
+    } else if (uri_string.startsWith("/")) {
+      if (size3 === 0) {
+        return parse_path(uri_string, pieces);
+      } else {
+        let host = string_codeunit_slice(original, 0, size3);
+        let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, new Some(host), pieces.port, pieces.path, pieces.query, pieces.fragment);
+        return parse_path(uri_string, pieces$1);
+      }
+    } else if (uri_string.startsWith("?")) {
+      if (size3 === 0) {
+        let rest = uri_string.slice(1);
+        return parse_query_with_question_mark(rest, pieces);
+      } else {
+        let rest = uri_string.slice(1);
+        let host = string_codeunit_slice(original, 0, size3);
+        let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, new Some(host), pieces.port, pieces.path, pieces.query, pieces.fragment);
+        return parse_query_with_question_mark(rest, pieces$1);
+      }
+    } else if (uri_string.startsWith("#")) {
+      if (size3 === 0) {
+        let rest = uri_string.slice(1);
+        return parse_fragment(rest, pieces);
+      } else {
+        let rest = uri_string.slice(1);
+        let host = string_codeunit_slice(original, 0, size3);
+        let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, new Some(host), pieces.port, pieces.path, pieces.query, pieces.fragment);
+        return parse_fragment(rest, pieces$1);
+      }
+    } else {
+      let $ = pop_codeunit(uri_string);
+      let char;
+      let rest;
+      char = $[0];
+      rest = $[1];
+      let $1 = is_valid_host_within_brackets_char(char);
+      if ($1) {
+        loop$original = original;
+        loop$uri_string = rest;
+        loop$pieces = pieces;
+        loop$size = size3 + 1;
+      } else {
+        return parse_host_outside_of_brackets_loop(original, original, pieces, 0);
+      }
+    }
+  }
+}
+function parse_host_within_brackets(uri_string, pieces) {
+  return parse_host_within_brackets_loop(uri_string, uri_string, pieces, 0);
+}
+function parse_host_outside_of_brackets(uri_string, pieces) {
+  return parse_host_outside_of_brackets_loop(uri_string, uri_string, pieces, 0);
+}
+function parse_host(uri_string, pieces) {
+  if (uri_string.startsWith("[")) {
+    return parse_host_within_brackets(uri_string, pieces);
+  } else if (uri_string.startsWith(":")) {
+    let pieces$1 = new Uri(pieces.scheme, pieces.userinfo, new Some(""), pieces.port, pieces.path, pieces.query, pieces.fragment);
+    return parse_port(uri_string, pieces$1);
+  } else if (uri_string === "") {
+    return new Ok(new Uri(pieces.scheme, pieces.userinfo, new Some(""), pieces.port, pieces.path, pieces.query, pieces.fragment));
+  } else {
+    return parse_host_outside_of_brackets(uri_string, pieces);
+  }
+}
+function parse_userinfo_loop(loop$original, loop$uri_string, loop$pieces, loop$size) {
+  while (true) {
+    let original = loop$original;
+    let uri_string = loop$uri_string;
+    let pieces = loop$pieces;
+    let size3 = loop$size;
+    if (uri_string.startsWith("@")) {
+      if (size3 === 0) {
+        let rest = uri_string.slice(1);
+        return parse_host(rest, pieces);
+      } else {
+        let rest = uri_string.slice(1);
+        let userinfo = string_codeunit_slice(original, 0, size3);
+        let pieces$1 = new Uri(pieces.scheme, new Some(userinfo), pieces.host, pieces.port, pieces.path, pieces.query, pieces.fragment);
+        return parse_host(rest, pieces$1);
+      }
+    } else if (uri_string === "") {
+      return parse_host(original, pieces);
+    } else if (uri_string.startsWith("/")) {
+      return parse_host(original, pieces);
+    } else if (uri_string.startsWith("?")) {
+      return parse_host(original, pieces);
+    } else if (uri_string.startsWith("#")) {
+      return parse_host(original, pieces);
+    } else {
+      let $ = pop_codeunit(uri_string);
+      let rest;
+      rest = $[1];
+      loop$original = original;
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$size = size3 + 1;
+    }
+  }
+}
+function parse_authority_pieces(string5, pieces) {
+  return parse_userinfo_loop(string5, string5, pieces, 0);
+}
+function parse_authority_with_slashes(uri_string, pieces) {
+  if (uri_string === "//") {
+    return new Ok(new Uri(pieces.scheme, pieces.userinfo, new Some(""), pieces.port, pieces.path, pieces.query, pieces.fragment));
+  } else if (uri_string.startsWith("//")) {
+    let rest = uri_string.slice(2);
+    return parse_authority_pieces(rest, pieces);
+  } else {
+    return parse_path(uri_string, pieces);
+  }
+}
+function parse_scheme_loop(loop$original, loop$uri_string, loop$pieces, loop$size) {
+  while (true) {
+    let original = loop$original;
+    let uri_string = loop$uri_string;
+    let pieces = loop$pieces;
+    let size3 = loop$size;
+    if (uri_string.startsWith("/")) {
+      if (size3 === 0) {
+        return parse_authority_with_slashes(uri_string, pieces);
+      } else {
+        let scheme = string_codeunit_slice(original, 0, size3);
+        let pieces$1 = new Uri(new Some(lowercase(scheme)), pieces.userinfo, pieces.host, pieces.port, pieces.path, pieces.query, pieces.fragment);
+        return parse_authority_with_slashes(uri_string, pieces$1);
+      }
+    } else if (uri_string.startsWith("?")) {
+      if (size3 === 0) {
+        let rest = uri_string.slice(1);
+        return parse_query_with_question_mark(rest, pieces);
+      } else {
+        let rest = uri_string.slice(1);
+        let scheme = string_codeunit_slice(original, 0, size3);
+        let pieces$1 = new Uri(new Some(lowercase(scheme)), pieces.userinfo, pieces.host, pieces.port, pieces.path, pieces.query, pieces.fragment);
+        return parse_query_with_question_mark(rest, pieces$1);
+      }
+    } else if (uri_string.startsWith("#")) {
+      if (size3 === 0) {
+        let rest = uri_string.slice(1);
+        return parse_fragment(rest, pieces);
+      } else {
+        let rest = uri_string.slice(1);
+        let scheme = string_codeunit_slice(original, 0, size3);
+        let pieces$1 = new Uri(new Some(lowercase(scheme)), pieces.userinfo, pieces.host, pieces.port, pieces.path, pieces.query, pieces.fragment);
+        return parse_fragment(rest, pieces$1);
+      }
+    } else if (uri_string.startsWith(":")) {
+      if (size3 === 0) {
+        return new Error(undefined);
+      } else {
+        let rest = uri_string.slice(1);
+        let scheme = string_codeunit_slice(original, 0, size3);
+        let pieces$1 = new Uri(new Some(lowercase(scheme)), pieces.userinfo, pieces.host, pieces.port, pieces.path, pieces.query, pieces.fragment);
+        return parse_authority_with_slashes(rest, pieces$1);
+      }
+    } else if (uri_string === "") {
+      return new Ok(new Uri(pieces.scheme, pieces.userinfo, pieces.host, pieces.port, original, pieces.query, pieces.fragment));
+    } else {
+      let $ = pop_codeunit(uri_string);
+      let rest;
+      rest = $[1];
+      loop$original = original;
+      loop$uri_string = rest;
+      loop$pieces = pieces;
+      loop$size = size3 + 1;
+    }
+  }
+}
+function to_string4(uri) {
+  let _block;
+  let $ = uri.fragment;
+  if ($ instanceof Some) {
+    let fragment3 = $[0];
+    _block = toList(["#", fragment3]);
+  } else {
+    _block = toList([]);
+  }
+  let parts = _block;
+  let _block$1;
+  let $1 = uri.query;
+  if ($1 instanceof Some) {
+    let query = $1[0];
+    _block$1 = prepend("?", prepend(query, parts));
+  } else {
+    _block$1 = parts;
+  }
+  let parts$1 = _block$1;
+  let parts$2 = prepend(uri.path, parts$1);
+  let _block$2;
+  let $2 = uri.host;
+  let $3 = starts_with(uri.path, "/");
+  if ($2 instanceof Some && !$3) {
+    let host = $2[0];
+    if (host !== "") {
+      _block$2 = prepend("/", parts$2);
+    } else {
+      _block$2 = parts$2;
+    }
+  } else {
+    _block$2 = parts$2;
+  }
+  let parts$3 = _block$2;
+  let _block$3;
+  let $4 = uri.host;
+  let $5 = uri.port;
+  if ($4 instanceof Some && $5 instanceof Some) {
+    let port = $5[0];
+    _block$3 = prepend(":", prepend(to_string(port), parts$3));
+  } else {
+    _block$3 = parts$3;
+  }
+  let parts$4 = _block$3;
+  let _block$4;
+  let $6 = uri.scheme;
+  let $7 = uri.userinfo;
+  let $8 = uri.host;
+  if ($6 instanceof Some) {
+    if ($7 instanceof Some) {
+      if ($8 instanceof Some) {
+        let s = $6[0];
+        let u = $7[0];
+        let h = $8[0];
+        _block$4 = prepend(s, prepend("://", prepend(u, prepend("@", prepend(h, parts$4)))));
+      } else {
+        let s = $6[0];
+        _block$4 = prepend(s, prepend(":", parts$4));
+      }
+    } else if ($8 instanceof Some) {
+      let s = $6[0];
+      let h = $8[0];
+      _block$4 = prepend(s, prepend("://", prepend(h, parts$4)));
+    } else {
+      let s = $6[0];
+      _block$4 = prepend(s, prepend(":", parts$4));
+    }
+  } else if ($7 instanceof None && $8 instanceof Some) {
+    let h = $8[0];
+    _block$4 = prepend("//", prepend(h, parts$4));
+  } else {
+    _block$4 = parts$4;
+  }
+  let parts$5 = _block$4;
+  return concat2(parts$5);
+}
+function parse2(uri_string) {
+  return parse_scheme_loop(uri_string, uri_string, empty3, 0);
+}
+// build/dev/javascript/gleam_http/gleam/http.mjs
+class Get extends CustomType {
+}
+class Post extends CustomType {
+}
+class Head extends CustomType {
+}
+class Put extends CustomType {
+}
+class Delete extends CustomType {
+}
+class Trace extends CustomType {
+}
+class Connect extends CustomType {
+}
+class Options extends CustomType {
+}
+class Patch2 extends CustomType {
+}
+class Http extends CustomType {
+}
+class Https extends CustomType {
+}
+function method_to_string(method) {
+  if (method instanceof Get) {
+    return "GET";
+  } else if (method instanceof Post) {
+    return "POST";
+  } else if (method instanceof Head) {
+    return "HEAD";
+  } else if (method instanceof Put) {
+    return "PUT";
+  } else if (method instanceof Delete) {
+    return "DELETE";
+  } else if (method instanceof Trace) {
+    return "TRACE";
+  } else if (method instanceof Connect) {
+    return "CONNECT";
+  } else if (method instanceof Options) {
+    return "OPTIONS";
+  } else if (method instanceof Patch2) {
+    return "PATCH";
+  } else {
+    let method$1 = method[0];
+    return method$1;
+  }
+}
+function scheme_to_string(scheme) {
+  if (scheme instanceof Http) {
+    return "http";
+  } else {
+    return "https";
+  }
+}
+function scheme_from_string(scheme) {
+  let $ = lowercase(scheme);
+  if ($ === "http") {
+    return new Ok(new Http);
+  } else if ($ === "https") {
+    return new Ok(new Https);
+  } else {
+    return new Error(undefined);
+  }
 }
 
+// build/dev/javascript/gleam_http/gleam/http/request.mjs
+class Request extends CustomType {
+  constructor(method, headers, body, scheme, host, port, path, query) {
+    super();
+    this.method = method;
+    this.headers = headers;
+    this.body = body;
+    this.scheme = scheme;
+    this.host = host;
+    this.port = port;
+    this.path = path;
+    this.query = query;
+  }
+}
+function to_uri(request) {
+  return new Uri(new Some(scheme_to_string(request.scheme)), new None, new Some(request.host), request.port, request.path, request.query, new None);
+}
+function from_uri(uri) {
+  return try$((() => {
+    let _pipe = uri.scheme;
+    let _pipe$1 = unwrap(_pipe, "");
+    return scheme_from_string(_pipe$1);
+  })(), (scheme) => {
+    return try$((() => {
+      let _pipe = uri.host;
+      return to_result(_pipe, undefined);
+    })(), (host) => {
+      let req = new Request(new Get, toList([]), "", scheme, host, uri.port, uri.path, uri.query);
+      return new Ok(req);
+    });
+  });
+}
+
+// build/dev/javascript/gleam_http/gleam/http/response.mjs
+class Response extends CustomType {
+  constructor(status, headers, body) {
+    super();
+    this.status = status;
+    this.headers = headers;
+    this.body = body;
+  }
+}
+var Response$Response = (status, headers, body) => new Response(status, headers, body);
+function get_header(response, key) {
+  return key_find(response.headers, lowercase(key));
+}
+function set_body(response, body) {
+  return new Response(response.status, response.headers, body);
+}
+function map8(response, transform) {
+  let _pipe = response.body;
+  let _pipe$1 = transform(_pipe);
+  return ((_capture) => {
+    return set_body(response, _capture);
+  })(_pipe$1);
+}
+// build/dev/javascript/gleam_javascript/gleam_javascript_ffi.mjs
+class PromiseLayer {
+  constructor(promise) {
+    this.promise = promise;
+  }
+  static wrap(value2) {
+    return value2 instanceof Promise ? new PromiseLayer(value2) : value2;
+  }
+  static unwrap(value2) {
+    return value2 instanceof PromiseLayer ? value2.promise : value2;
+  }
+}
+function resolve(value2) {
+  return Promise.resolve(PromiseLayer.wrap(value2));
+}
+function then_await(promise, fn) {
+  return promise.then((value2) => fn(PromiseLayer.unwrap(value2)));
+}
+function map_promise(promise, fn) {
+  return promise.then((value2) => PromiseLayer.wrap(fn(PromiseLayer.unwrap(value2))));
+}
+
+// build/dev/javascript/gleam_javascript/gleam/javascript/promise.mjs
+function tap(promise, callback) {
+  let _pipe = promise;
+  return map_promise(_pipe, (a2) => {
+    callback(a2);
+    return a2;
+  });
+}
+function try_await(promise, callback) {
+  let _pipe = promise;
+  return then_await(_pipe, (result) => {
+    if (result instanceof Ok) {
+      let a2 = result[0];
+      return callback(a2);
+    } else {
+      let e = result[0];
+      return resolve(new Error(e));
+    }
+  });
+}
+// build/dev/javascript/gleam_fetch/gleam_fetch_ffi.mjs
+async function raw_send(request) {
+  try {
+    return Result$Ok(await fetch(request));
+  } catch (error) {
+    return Result$Error(FetchError$NetworkError(error.toString()));
+  }
+}
+function from_fetch_response(response) {
+  let headers = [...response.headers].reverse();
+  return Response$Response(response.status, arrayToList2(headers), response);
+}
+function request_common(request) {
+  let url = to_string4(to_uri(request));
+  let method = method_to_string(request.method).toUpperCase();
+  let options = {
+    headers: make_headers(request.headers),
+    method
+  };
+  return [url, options];
+}
+function to_fetch_request(request) {
+  let [url, options] = request_common(request);
+  if (options.method !== "GET" && options.method !== "HEAD")
+    options.body = request.body;
+  return new globalThis.Request(url, options);
+}
+function make_headers(headersList) {
+  let headers = new globalThis.Headers;
+  for (let [k, v] of headersList)
+    headers.append(k.toLowerCase(), v);
+  return headers;
+}
+async function read_text_body(response) {
+  let body;
+  try {
+    body = await response.body.text();
+  } catch (error) {
+    return Result$Error(FetchError$UnableToReadBody());
+  }
+  return Result$Ok(map8(response, () => body));
+}
+function arrayToList2(array3) {
+  let list4 = List$Empty();
+  for (const element4 of array3) {
+    list4 = List$NonEmpty(element4, list4);
+  }
+  return list4;
+}
+
+// build/dev/javascript/gleam_fetch/gleam/fetch.mjs
+class NetworkError extends CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+var FetchError$NetworkError = ($0) => new NetworkError($0);
+class UnableToReadBody extends CustomType {
+}
+var FetchError$UnableToReadBody = () => new UnableToReadBody;
+function send2(request) {
+  let _pipe = request;
+  let _pipe$1 = to_fetch_request(_pipe);
+  let _pipe$2 = raw_send(_pipe$1);
+  return try_await(_pipe$2, (resp) => {
+    return resolve(new Ok(from_fetch_response(resp)));
+  });
+}
+// build/dev/javascript/rsvp/rsvp.ffi.mjs
+var from_relative_url = (url_string) => {
+  if (!globalThis.location)
+    return new Error(undefined);
+  const url = new URL(url_string, globalThis.location.href);
+  const uri = uri_from_url(url);
+  return new Ok(uri);
+};
+var uri_from_url = (url) => {
+  const optional = (value2) => value2 ? new Some(value2) : new None;
+  return new Uri(optional(url.protocol?.slice(0, -1)), new None, optional(url.hostname), optional(url.port && Number(url.port)), url.pathname, optional(url.search?.slice(1)), optional(url.hash?.slice(1)));
+};
+
+// build/dev/javascript/rsvp/rsvp.mjs
+class BadBody extends CustomType {
+}
+class BadUrl extends CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+class HttpError extends CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+class JsonError extends CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+class NetworkError2 extends CustomType {
+}
+class UnhandledResponse extends CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+class Handler2 extends CustomType {
+  constructor(run2) {
+    super();
+    this.run = run2;
+  }
+}
+function expect_ok_response(handler) {
+  return new Handler2((result) => {
+    return handler(try$(result, (response) => {
+      let $ = response.status;
+      let code = $;
+      if (code >= 200 && code < 300) {
+        return new Ok(response);
+      } else {
+        let code2 = $;
+        if (code2 >= 400 && code2 < 600) {
+          return new Error(new HttpError(response));
+        } else {
+          return new Error(new UnhandledResponse(response));
+        }
+      }
+    }));
+  });
+}
+function expect_json_response(handler) {
+  return expect_ok_response((result) => {
+    return handler(try$(result, (response) => {
+      let $ = get_header(response, "content-type");
+      if ($ instanceof Ok) {
+        let $1 = $[0];
+        if ($1 === "application/json") {
+          return new Ok(response);
+        } else if ($1.startsWith("application/json;")) {
+          return new Ok(response);
+        } else {
+          return new Error(new UnhandledResponse(response));
+        }
+      } else {
+        return new Error(new UnhandledResponse(response));
+      }
+    }));
+  });
+}
+function do_send(request, handler) {
+  return from2((dispatch2) => {
+    let _pipe = send2(request);
+    let _pipe$1 = try_await(_pipe, read_text_body);
+    let _pipe$2 = map_promise(_pipe$1, (_capture) => {
+      return map_error(_capture, (error) => {
+        if (error instanceof NetworkError) {
+          return new NetworkError2;
+        } else if (error instanceof UnableToReadBody) {
+          return new BadBody;
+        } else {
+          return new BadBody;
+        }
+      });
+    });
+    let _pipe$3 = map_promise(_pipe$2, handler.run);
+    tap(_pipe$3, dispatch2);
+    return;
+  });
+}
+function send3(request, handler) {
+  return do_send(request, handler);
+}
+function reject(err, handler) {
+  return from2((dispatch2) => {
+    let _pipe = new Error(err);
+    let _pipe$1 = handler.run(_pipe);
+    return dispatch2(_pipe$1);
+  });
+}
+function decode_json_body(response, decoder) {
+  let _pipe = response.body;
+  let _pipe$1 = parse(_pipe, decoder);
+  return map_error(_pipe$1, (var0) => {
+    return new JsonError(var0);
+  });
+}
+function expect_json(decoder, handler) {
+  return expect_json_response((result) => {
+    let _pipe = result;
+    let _pipe$1 = try$(_pipe, (_capture) => {
+      return decode_json_body(_capture, decoder);
+    });
+    return handler(_pipe$1);
+  });
+}
+function to_uri2(uri_string) {
+  let _block;
+  if (uri_string.startsWith("./")) {
+    _block = from_relative_url(uri_string);
+  } else if (uri_string.startsWith("/")) {
+    _block = from_relative_url(uri_string);
+  } else {
+    _block = parse2(uri_string);
+  }
+  let _pipe = _block;
+  return replace_error(_pipe, new BadUrl(uri_string));
+}
+function get3(url, handler) {
+  let $ = to_uri2(url);
+  if ($ instanceof Ok) {
+    let uri = $[0];
+    let $1 = from_uri(uri);
+    if ($1 instanceof Ok) {
+      let request = $1[0];
+      return send3(request, handler);
+    } else {
+      return reject(new BadUrl(url), handler);
+    }
+  } else {
+    let err = $[0];
+    return reject(err, handler);
+  }
+}
 // build/dev/javascript/ai_app_challenge_frontend/pages/survey.mjs
 var FILEPATH = "src\\pages\\survey.gleam";
+
+class Question extends CustomType {
+  constructor(id2, prompt, help_text) {
+    super();
+    this.id = id2;
+    this.prompt = prompt;
+    this.help_text = help_text;
+  }
+}
 class Model extends CustomType {
   constructor(questions, loading, student_name, student_email, student_grade, answers, notes, submitted, error) {
     super();
@@ -5295,16 +6404,27 @@ class SetNotes extends CustomType {
 }
 class Submit extends CustomType {
 }
-function fetch_questions() {
-  return from2((dispatch2) => {
-    return fetchQuestions((result) => {
-      return dispatch2(new QuestionsLoaded(result));
+function question_decoder() {
+  return field("id", string2, (id2) => {
+    return field("prompt", string2, (prompt) => {
+      return field("help_text", string2, (help_text) => {
+        return success(new Question(id2, prompt, help_text));
+      });
     });
   });
 }
+function fetch_questions(handle_response) {
+  let url = "/api/questions";
+  let decoder = list2(question_decoder());
+  let handler = expect_json(decoder, handle_response);
+  return get3(url, handler);
+}
 function init(_) {
-  let model = new Model(toList([]), true, "", "", "", make(), "", false, "");
-  return [model, fetch_questions()];
+  let model = new Model(toList([]), true, "", "", "", make(), "", false, new Ok(""));
+  let effect = fetch_questions((var0) => {
+    return new QuestionsLoaded(var0);
+  });
+  return [model, effect];
 }
 function update2(model, msg) {
   if (msg instanceof QuestionsLoaded) {
@@ -5318,7 +6438,7 @@ function update2(model, msg) {
     } else {
       let err = $[0];
       return [
-        new Model(model.questions, false, model.student_name, model.student_email, model.student_grade, model.answers, model.notes, model.submitted, err),
+        new Model(model.questions, false, model.student_name, model.student_email, model.student_grade, model.answers, model.notes, model.submitted, new Error(err)),
         none()
       ];
     }
@@ -5356,7 +6476,7 @@ function update2(model, msg) {
     ];
   } else if (msg instanceof Submit) {
     return [
-      new Model(model.questions, model.loading, model.student_name, model.student_email, model.student_grade, model.answers, model.notes, true, "Survey submitted!"),
+      new Model(model.questions, model.loading, model.student_name, model.student_email, model.student_grade, model.answers, model.notes, true, new Ok("")),
       none()
     ];
   } else {
@@ -5364,13 +6484,13 @@ function update2(model, msg) {
     if ($ instanceof Ok) {
       let msg$1 = $[0];
       return [
-        new Model(model.questions, model.loading, model.student_name, model.student_email, model.student_grade, model.answers, model.notes, true, msg$1),
+        new Model(model.questions, model.loading, model.student_name, model.student_email, model.student_grade, model.answers, model.notes, true, new Ok(msg$1)),
         none()
       ];
     } else {
       let err = $[0];
       return [
-        new Model(model.questions, model.loading, model.student_name, model.student_email, model.student_grade, model.answers, model.notes, model.submitted, "Error: " + err),
+        new Model(model.questions, model.loading, model.student_name, model.student_email, model.student_grade, model.answers, model.notes, model.submitted, new Error(err)),
         none()
       ];
     }
@@ -5390,7 +6510,7 @@ function view_thanks() {
 function render_question(model, question) {
   let _block;
   let _pipe = get(model.answers, question.id);
-  _block = unwrap(_pipe, 0);
+  _block = unwrap2(_pipe, 0);
   let current_value = _block;
   return div(toList([class$("question")]), toList([
     label(toList([]), toList([text2(question.prompt)])),
@@ -5486,11 +6606,11 @@ function view_form(model) {
       ])),
       (() => {
         let $ = model.error;
-        if ($ === "") {
-          return text3("");
+        if ($ instanceof Ok) {
+          let text4 = $[0];
+          return text3(text4);
         } else {
-          let err = $;
-          return div(toList([class$("message")]), toList([text2(err)]));
+          return div(toList([class$("message")]), toList([text2("")]));
         }
       })()
     ]))
@@ -5517,7 +6637,7 @@ function main() {
   let app = application(init, update2, view);
   let $ = start4(app, "#app", undefined);
   if (!($ instanceof Ok)) {
-    throw makeError("let_assert", FILEPATH, "pages/survey", 15, "main", "Pattern match failed, no pattern matched the value.", { value: $, start: 291, end: 340, pattern_start: 302, pattern_end: 307 });
+    throw makeError("let_assert", FILEPATH, "pages/survey", 17, "main", "Pattern match failed, no pattern matched the value.", { value: $, start: 346, end: 395, pattern_start: 357, pattern_end: 362 });
   }
   return;
 }

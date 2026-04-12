@@ -2,21 +2,22 @@ import gleam/json
 import simplifile
 import wisp
 
-import questions_parser
+import shared
 
 pub fn get_questions(_req: wisp.Request) -> wisp.Response {
   // Read questions from file
   case simplifile.read("./priv/questions.txt") {
     Ok(content) -> {
-      case questions_parser.parse(content) {
+      case shared.parse(content) {
         Ok(questions) -> {
           // Convert to JSON
           let json_questions =
-            json.array(questions, fn(q: questions_parser.Question) {
+            json.array(questions, fn(q: shared.Question) {
               json.object([
                 #("id", json.string(q.id)),
                 #("prompt", json.string(q.prompt)),
                 #("help_text", json.string(q.help_text)),
+                #("question_type", json.string(q.question_type)),
               ])
             })
 

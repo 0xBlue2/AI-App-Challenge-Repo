@@ -1,3 +1,5 @@
+import gleam/dynamic/decode
+import gleam/http
 import gleam/http/response
 import gleam/io
 import gleam/string
@@ -6,16 +8,17 @@ import wisp
 import survey/schema
 
 pub fn post_survey(req: wisp.Request) -> wisp.Response {
-  use form <- wisp.require_form(req)
+  use <- wisp.require_method(req, http.Post)
+  use survey_data <- wisp.require_json(req)
 
-  case schema.decode(form.values) {
+  case decode.run(survey_data, schema.survey_decoder()) {
     Ok(submission) -> {
       io.println("=== survey submission ===")
       io.println("name=" <> submission.student_name)
       io.println("email=" <> submission.student_email)
       io.println("grade=" <> submission.student_grade)
       io.println("notes=" <> string.trim(submission.notes))
-      io.println("answers=" <> string.inspect(submission.answers))
+      io.println("questions=" <> string.inspect(submission.questions))
       io.println("========================")
 
       wisp.redirect(to: "/survey/thanks")
